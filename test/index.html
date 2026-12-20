@@ -1907,6 +1907,8 @@ function updNet(dt){const now=performance.now();ai.forEach(a=>{if(!a.net||a.ns==
 function mpFromHash(){const h=(location.hash||'').slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(h)&&!MP.room&&!MP.busy){show('mp');mpJoin(h);}}
 addEventListener('hashchange',()=>{if(state==='menu')mpFromHash();});
 
+window.__mp={MP,mpStartRace,mpPos,sample,resRender,get state(){return state;}};
+
 // ----- loading screen: bar -> "Commencer" -----
 LD(92,'Derniers réglages…');
 requestAnimationFrame(()=>requestAnimationFrame(()=>{LD(100,'Prêt !');setTimeout(()=>{$('ldbar').hidden=true;$('ldbar').style.display='none';$('ldgo').hidden=false;gpFocus($('ldgo'));if(window.__autoStart)$('ldgo').click();},350);}));
