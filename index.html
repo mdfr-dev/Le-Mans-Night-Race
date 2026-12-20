@@ -242,6 +242,8 @@ body.inside #tacho,body.inside #bars{opacity:0;pointer-events:none}
 #mpname{width:100%;height:46px;box-sizing:border-box;margin:6px 0 4px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font:700 20px "Barlow Condensed",Arial,sans-serif;accent-color:auto}
 .mpjr{display:flex;gap:10px;align-items:center;margin-top:6px}#mpjc{width:130px;height:46px;box-sizing:border-box;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:var(--am,#ffd21a);font:700 24px "Barlow Condensed",Arial,sans-serif;letter-spacing:6px;text-align:center;text-transform:uppercase}#mpjc:focus{outline:3px solid var(--cy);outline-offset:1px}
 #mpname:focus{outline:3px solid var(--cy);outline-offset:1px}.mpl{display:block;margin-top:14px;color:#c9cfee;font-size:15px}
+.mpqr{width:58px;height:58px;padding:3px;margin-left:auto;border-radius:8px;background:#fff;border:0;box-shadow:0 0 12px rgba(0,229,255,.35);cursor:zoom-in;min-height:0;min-width:0}.mpqr svg{display:block;width:100%;height:100%}
+#mpqrbig{position:fixed;inset:0;z-index:60;background:rgba(5,6,14,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:zoom-out;text-align:center;color:#fff}#mpqrbig[hidden]{display:none}#mpqrbig .qb{width:min(78vw,68vh);aspect-ratio:1;background:#fff;border-radius:14px;padding:10px;box-sizing:border-box}#mpqrbig .qb svg{display:block;width:100%;height:100%}#mpqrt{font:700 24px "Barlow Condensed",Arial,sans-serif;margin:6px 0 0}
 #mpcode{font-size:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.mpcopy{min-height:40px;min-width:40px;width:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}.mpcopy svg{width:20px;height:20px}#mpcode b{color:var(--am);letter-spacing:2px}.mpt td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 .mpt td:first-child{width:18px}.mpt i{display:inline-block;width:12px;height:12px;border-radius:50%}.mpt tr.me td{color:#fff;font-weight:700}.mpt tr.free td{color:#8d94b8}
 #mperr{color:#ffb4b4}
@@ -388,6 +390,7 @@ body.inside #tacho,body.inside #bars{opacity:0;pointer-events:none}
     <p id="mperr" class="small" hidden></p>
   </div>
 </div>
+<div id="mpqrbig" hidden role="dialog" aria-label="QR code d'invitation"><div class="qb"></div><p id="mpqrt"></p><p class="small">Touche l'écran pour fermer</p></div>
 <div class="panel" id="res" hidden>
   <div class="card">
     <h1 id="restitle" style="font-size:clamp(26px,5vw,38px)"></h1>
@@ -1805,6 +1808,43 @@ function resRender(){const r=[player,...ai].map(c=>{let t=c.fin;if(t===null){if(
   $('restab').innerHTML=r.map((o,j)=>`<tr${o.c===player?' class="me"':''}><td>${j+1}</td><td>${esc(o.c.name)}</td><td>${o.t===null?'en course…':fmt(o.t)}</td></tr>`).join('');
   $('again').textContent=MP.room?'Salle d\'attente':'Rejouer';$('tohome').textContent=MP.room?'Quitter la partie':'Accueil';return pos;}
 // ================= MULTIPLAYER (Firebase Realtime Database) =================
+// Small QR encoder (version 4, error correction M, byte mode, up to 62 bytes): enough for the invitation link
+function qrMatrix(text){const N=33,b=Array.from(new TextEncoder().encode(text));if(b.length>62)return null;
+  const EXP=new Array(512),LOG=new Array(256);let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+  const mul=(a,c)=>a&&c?EXP[LOG[a]+LOG[c]]:0;
+  let g=[1];for(let i=0;i<18;i++){const ng=new Array(g.length+1).fill(0);g.forEach((c,j)=>{ng[j]^=c;ng[j+1]^=mul(c,EXP[i]);});g=ng;}
+  const rs=d=>{const r=d.concat(new Array(18).fill(0));for(let i=0;i<d.length;i++){const c=r[i];if(c)for(let j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);}return r.slice(d.length);};
+  let bits='0100'+b.length.toString(2).padStart(8,'0')+b.map(c=>c.toString(2).padStart(8,'0')).join('');
+  bits+='0'.repeat(Math.min(4,512-bits.length));bits+='0'.repeat((8-bits.length%8)%8);
+  const cw=[];for(let i=0;i<bits.length;i+=8)cw.push(parseInt(bits.slice(i,i+8),2));for(let i=0;cw.length<64;i++)cw.push(i%2?0x11:0xEC);
+  const bl=[cw.slice(0,32),cw.slice(32,64)],ec=bl.map(rs),fin=[];
+  for(let i=0;i<32;i++)bl.forEach(q=>fin.push(q[i]));for(let i=0;i<18;i++)ec.forEach(q=>fin.push(q[i]));
+  const stream=fin.map(c=>c.toString(2).padStart(8,'0')).join('')+'0000000';
+  const M=Array.from({length:N},()=>new Array(N).fill(null));
+  const finder=(r,c)=>{for(let dr=-1;dr<8;dr++)for(let dc=-1;dc<8;dc++){const rr=r+dr,cc=c+dc;if(rr<0||cc<0||rr>=N||cc>=N)continue;
+    M[rr][cc]=dr>=0&&dr<=6&&dc>=0&&dc<=6&&(dr===0||dr===6||dc===0||dc===6||(dr>=2&&dr<=4&&dc>=2&&dc<=4));}};
+  finder(0,0);finder(0,N-7);finder(N-7,0);
+  for(let dr=-2;dr<3;dr++)for(let dc=-2;dc<3;dc++)M[26+dr][26+dc]=Math.max(Math.abs(dr),Math.abs(dc))!==1;
+  for(let i=8;i<N-8;i++){M[6][i]=i%2===0;M[i][6]=i%2===0;}M[N-8][8]=true;
+  const res=M.map(r=>r.map(v=>v!==null));for(let i=0;i<9;i++){res[8][i]=res[i][8]=true;}for(let i=0;i<8;i++){res[8][N-1-i]=res[N-1-i][8]=true;}
+  const pos=[];let up=true;for(let col=N-1;col>0;col-=2){if(col===6)col--;for(let k=0;k<N;k++){const r=up?N-1-k:k;for(const c of [col,col-1])if(!res[r][c])pos.push([r,c]);}up=!up;}
+  const MK=[(r,c)=>(r+c)%2===0,(r,c)=>r%2===0,(r,c)=>c%3===0,(r,c)=>(r+c)%3===0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0,
+    (r,c)=>(r*c)%2+(r*c)%3===0,(r,c)=>((r*c)%2+(r*c)%3)%2===0,(r,c)=>((r+c)%2+(r*c)%3)%2===0];
+  const fmt=m=>{const d=m;let v=d<<10;for(let i=14;i>9;i--)if(v&(1<<i))v^=0x537<<(i-10);return((d<<10)|v)^0x5412;};
+  const build=m=>{const G=M.map(r=>r.slice());pos.forEach(([r,c],i)=>{G[r][c]=(stream[i]==='1')!==MK[m](r,c);});
+    const f=fmt(m),fb=i=>((f>>i)&1)===1;
+    [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]].forEach(([r,c],i)=>{G[r][c]=fb(14-i);});
+    const c2=[];for(let i=0;i<7;i++)c2.push([N-1-i,8]);for(let i=0;i<8;i++)c2.push([8,N-8+i]);c2.forEach(([r,c],i)=>{G[r][c]=fb(14-i);});G[N-8][8]=true;return G;};
+  const pen=G=>{let p=0;const T=G[0].map((_,c)=>G.map(r=>r[c]));for(const L of [G,T])for(const row of L){let run=1;for(let i=1;i<N;i++){if(row[i]===row[i-1])run++;else{if(run>=5)p+=run-2;run=1;}}if(run>=5)p+=run-2;
+      const s=row.map(v=>v?1:0).join('');p+=40*((s.split('10111010000').length-1)+(s.split('00001011101').length-1));}
+    for(let r=0;r<N-1;r++)for(let c=0;c<N-1;c++)if(G[r][c]===G[r+1][c]&&G[r][c]===G[r][c+1]&&G[r][c]===G[r+1][c+1])p+=3;
+    let dk=0;G.forEach(r=>r.forEach(v=>{if(v)dk++;}));p+=10*Math.floor(Math.abs(Math.floor(dk*100/(N*N))-50)/5);return p;};
+  let best=0,bp=1e9;for(let m=0;m<8;m++){const p=pen(build(m));if(p<bp){bp=p;best=m;}}return build(best);}
+// QR as an SVG string (dark modules merged per row, 4-module quiet zone, white background)
+function qrSVG(text){const G=qrMatrix(text);if(!G)return '';const N=G.length,Q=4;let d='';
+  G.forEach((row,r)=>{let c=0;while(c<N){if(row[c]){let e=c;while(e<N&&row[e])e++;d+=`M${c+Q} ${r+Q}h${e-c}v1h${c-e}z`;c=e;}else c++;}});
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N+2*Q} ${N+2*Q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;}
+
 // rooms/<CODE>: host (uid) · meta {st,r,t,g,ai} · players/<0-3> {u,n,c,p,ne,pl} · pos/<0-3|a0-a2> {s,o,d,v,f,b,k,r}
 // other players are ghosts (no contact); empty places are filled with the computer rivals, driven on the creator's device
 const FBCFG={apiKey:"AIzaSyCy3yOmP8p7GOWh-c2qIBrU_hSCfHNCgms",authDomain:"le-mans-night-race.firebaseapp.com",databaseURL:"https://le-mans-night-race-default-rtdb.europe-west1.firebasedatabase.app",projectId:"le-mans-night-race",storageBucket:"le-mans-night-race.firebasestorage.app",messagingSenderId:"1072025594170",appId:"1:1072025594170:web:09699826cae39168a74803"};
@@ -1859,7 +1899,7 @@ function mpLeave(){if(!MP.room)return;const r=MP.room,slot=MP.slot,host=MP.host;
 // back to the normal solo rivals
 function mpSolo(){MP.on=false;plateTex.draw(choice.plate);ai.forEach(a=>{a.net=false;a.key=null;a.carId=null;});setRivals();player.name='Toi — '+CAR_DEFS[choice.car].name;grid0();}
 function mpUI(){const inRoom=!!MP.room;$('mpnew').hidden=inRoom;$('mproom').hidden=!inRoom;if(!inRoom)return;
-  const P=MP.players;$('mpcode').innerHTML='Partie <b>'+esc(MP.code)+'</b> <button class="ghost mpcopy" id="mpcopy" aria-label="Copier le lien d\'invitation" title="Copier le lien d\'invitation"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.5v-.5a2.5 2.5 0 0 0-2.5-2.5H5A2.5 2.5 0 0 0 2.5 5v8A2.5 2.5 0 0 0 5 15.5h.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>';
+  const P=MP.players;$('mpcode').innerHTML='Partie <b>'+esc(MP.code)+'</b> <button class="ghost mpcopy" id="mpcopy" aria-label="Copier le lien d\'invitation" title="Copier le lien d\'invitation"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.5v-.5a2.5 2.5 0 0 0-2.5-2.5H5A2.5 2.5 0 0 0 2.5 5v8A2.5 2.5 0 0 0 5 15.5h.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>'+mpQRbtn();
   const hx=c=>'#'+c.toString(16).padStart(6,'0'),twins=[];
   $('mplist').innerHTML=[0,1,2,3].map(k=>{const p=P[k];if(!p)return `<tr class="free"><td class="c1">Place libre</td><td class="c2">rival de l'ordinateur</td><td class="c3"></td></tr>`;
     const D=CAR_DEFS[p.c],pc=PAINTS[p.p]?hx(PAINTS[p.p].c):'#c9cfee',nc=NEONS[p.ne]?hx(NEONS[p.ne]):'#ffffff',pn=D&&D.paints[p.p]?D.paints[p.p]:'',pv=PAINTS[p.p]?PAINTS[p.p].c:0xffffff,dk=(((pv>>16)&255)*.3+((pv>>8)&255)*.59+(pv&255)*.11)<100;
@@ -1874,6 +1914,11 @@ function mpLaunch(){if(!MP.host||!MP.room||MP.busy)return;const P=MP.players,hk=
   const used=hk.map(k=>P[k].c),free=CAR_IDS.filter(c=>!used.includes(c)),aiCars=[];for(let j=0;j<4-hk.length;j++)aiCars.push(free[j]||CAR_IDS[j%4]);
   const g=[...hk,...aiCars.map((c,j)=>'a'+j)];MP.room.child('meta').set({st:'go',r:((MP.meta&&MP.meta.r)||0)+1,t:srvNow()+4500,g,ai:aiCars}).catch(e=>mpErr(mpWhy(e)));}
 function mpLink(){return (location.protocol==='file:'?PUBLIC_URL:location.origin+location.pathname)+'#'+MP.code;}
+// QR code of the invitation link: small in the lobby, full screen on click
+let qrC={k:'',svg:''};function mpQRlink(){let u=mpLink();if(new TextEncoder().encode(u).length>62)u=PUBLIC_URL+'#'+MP.code;return u;}
+function mpQRsvg(){const u=mpQRlink();if(qrC.k!==u)qrC={k:u,svg:qrSVG(u)};return qrC.svg;}
+function mpQRbtn(){return ` <button class="mpqr" id="mpqr" aria-label="Agrandir le QR code d'invitation" title="QR code d'invitation">${mpQRsvg()}</button>`;}
+function mpQRshow(){const o=$('mpqrbig');o.querySelector('.qb').innerHTML=mpQRsvg();$('mpqrt').textContent='Scanne pour rejoindre la partie '+MP.code;o.hidden=false;}
 function mpCopy(){if(!MP.code)return;const u=mpLink(),ok=()=>toastMsg('Lien d\'invitation copié');
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(ok,()=>prompt('Lien d\'invitation :',u));else prompt('Lien d\'invitation :',u);}
 function mpInvite(){const base=location.protocol==='file:'?PUBLIC_URL:location.origin+location.pathname,url=base+'#'+MP.code;
@@ -1916,7 +1961,7 @@ function updNet(dt){const now=performance.now();ai.forEach(a=>{if(!a.net||a.ns==
  $('mpcreate').onclick=()=>{audioStart();mpCreate();};
  const jc=$('mpjc'),goJ=()=>{const c=(jc.value||'').toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4){mpErr('Le code d\'une partie fait 4 lettres.');jc.focus();return;}audioStart();mpJoin(c);};
  jc.addEventListener('input',()=>{const v=jc.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);if(v!==jc.value)jc.value=v;});
- jc.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')goJ();});jc.addEventListener('keyup',e=>e.stopPropagation());$('mpjoin').onclick=goJ;$('mpgo').onclick=()=>{audioStart();mpLaunch();};$('mpinv').onclick=mpInvite;$('mpcode').addEventListener('click',e=>{if(e.target.closest('#mpcopy'))mpCopy();});
+ jc.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')goJ();});jc.addEventListener('keyup',e=>e.stopPropagation());$('mpjoin').onclick=goJ;$('mpgo').onclick=()=>{audioStart();mpLaunch();};$('mpinv').onclick=mpInvite;$('mpcode').addEventListener('click',e=>{if(e.target.closest('#mpcopy'))mpCopy();else if(e.target.closest('#mpqr'))mpQRshow();});{const o=$('mpqrbig');o.addEventListener('click',()=>{o.hidden=true;});addEventListener('keydown',e=>{if(!o.hidden&&(e.key==='Escape'||e.key==='Enter'||e.key===' ')){o.hidden=true;e.stopPropagation();e.preventDefault();}},true);};
  $('mpgar').onclick=()=>show('gar');$('mpquit').onclick=()=>{mpLeave();show('home');};
  $('garback').onclick=()=>show(MP.room?'mp':'home');
  const gg=$('gargo').onclick;$('gargo').onclick=()=>{if(MP.room){show('mp');return;}gg();};
