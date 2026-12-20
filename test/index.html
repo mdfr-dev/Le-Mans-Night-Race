@@ -244,7 +244,7 @@ body.inside #tacho,body.inside #bars{opacity:0;pointer-events:none}
 #mpcode{font-size:18px}#mpcode b{color:var(--am);letter-spacing:2px}.mpt td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 .mpt td:first-child{width:18px}.mpt i{display:inline-block;width:12px;height:12px;border-radius:50%}.mpt tr.me td{color:#fff;font-weight:700}.mpt tr.free td{color:#8d94b8}
 #mperr{color:#ffb4b4}
-.mpc{display:flex;align-items:center;gap:8px;margin-top:4px;font:600 15px "Barlow Condensed",Arial,sans-serif;color:#c9cfee}.mpc b{display:inline-block;width:22px;height:12px;border-radius:4px}
+.mpcar{font-weight:700}.mpw{cursor:help}.wsvg{width:18px;height:18px;vertical-align:-3px;filter:drop-shadow(0 0 4px rgba(255,204,0,.6))}#mpwarn{color:#ffcc00;margin:8px 0}
 </style>
 </head>
 <body>
@@ -381,7 +381,7 @@ body.inside #tacho,body.inside #bars{opacity:0;pointer-events:none}
     <label class="mpl" for="mpname">Ton pseudo</label><input id="mpname" maxlength="16" autocomplete="nickname" placeholder="Joueur">
     <div id="mpnew"><p>Crée une partie, puis envoie l'invitation à tes amis avec le bouton « Inviter ». Les places libres sont prises par les rivaux de l'ordinateur.</p>
       <div class="row"><button id="mpcreate">Créer une partie</button><button class="ghost" id="mpback">Accueil</button></div></div>
-    <div id="mproom" hidden><p id="mpcode"></p><table class="mpt"><tbody id="mplist"></tbody></table><p id="mpmsg" class="small"></p>
+    <div id="mproom" hidden><p id="mpcode"></p><table class="mpt"><tbody id="mplist"></tbody></table><p id="mpwarn" class="small" hidden></p><p id="mpmsg" class="small"></p>
       <div class="row"><button id="mpgo">Lancer la course</button><button class="ghost" id="mpinv">Inviter</button><button class="ghost" id="mpgar">Garage</button><button class="ghost" id="mpquit">Quitter</button></div></div>
     <p id="mperr" class="small" hidden></p>
   </div>
@@ -1817,7 +1817,9 @@ async function mpInit(){if(MP.db)return;await fbLoad();if(!firebase.apps.length)
   if(!a.currentUser)await a.signInAnonymously();MP.uid=a.currentUser.uid;MP.db=firebase.database();
   MP.db.ref('.info/serverTimeOffset').on('value',s=>{MP.offset=s.val()||0;});}
 function mpName(){const v=($('mpname').value||'').trim().slice(0,16);return v||'Joueur';}
-function mpMe(){return {u:MP.uid,n:mpName(),c:choice.car,p:choice.paint,ne:choice.neon,pl:choice.plate||PLATE_DEF};}
+// plate: the player's own text if they changed it in the garage, otherwise their pseudo
+function mpPlate(){const own=(choice.plate||'').trim();if(own&&own!==PLATE_DEF)return own;const t=mpName().toUpperCase().replace(/[^A-Z0-9ÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ \-]/g,'').trim().slice(0,10);return t||PLATE_DEF;}
+function mpMe(){return {u:MP.uid,n:mpName(),c:choice.car,p:choice.paint,ne:choice.neon,pl:mpPlate()};}
 function mpSyncMe(){if(MP.room&&MP.slot>=0)MP.room.child('players/'+MP.slot).set(mpMe()).catch(()=>{});}
 function mpErr(t){const e=$('mperr');e.textContent=t||'';e.hidden=!t;}
 function mpBusy(b,t){MP.busy=b;['mpcreate','mpgo'].forEach(k=>{const el=$(k);if(el)el.disabled=b;});if(t!==undefined)mpErr(t);}
@@ -1851,11 +1853,15 @@ function mpLeave(){if(!MP.room)return;const r=MP.room,slot=MP.slot,host=MP.host;
   if(host)r.remove().catch(()=>{});else{r.child('players/'+slot).remove().catch(()=>{});r.child('pos/'+slot).remove().catch(()=>{});r.child('players/'+slot).onDisconnect().cancel();r.child('pos/'+slot).onDisconnect().cancel();}
   MP.room=null;MP.code=null;MP.slot=-1;MP.host=false;MP.players={};MP.meta=null;mpSolo();try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}
 // back to the normal solo rivals
-function mpSolo(){MP.on=false;ai.forEach(a=>{a.net=false;a.key=null;a.carId=null;});setRivals();player.name='Toi — '+CAR_DEFS[choice.car].name;grid0();}
+function mpSolo(){MP.on=false;plateTex.draw(choice.plate);ai.forEach(a=>{a.net=false;a.key=null;a.carId=null;});setRivals();player.name='Toi — '+CAR_DEFS[choice.car].name;grid0();}
 function mpUI(){const inRoom=!!MP.room;$('mpnew').hidden=inRoom;$('mproom').hidden=!inRoom;if(!inRoom)return;
   const P=MP.players;$('mpcode').innerHTML='Partie <b>'+esc(MP.code)+'</b>'+(MP.host?' · tu es le créateur':'');
+  const hx=c=>'#'+c.toString(16).padStart(6,'0'),twins=[];
   $('mplist').innerHTML=[0,1,2,3].map(k=>{const p=P[k];if(!p)return `<tr class="free"><td><i style="background:#555"></i></td><td>Place libre</td><td>rival de l'ordinateur</td></tr>`;
-    const D=CAR_DEFS[p.c],hx=c=>'#'+c.toString(16).padStart(6,'0'),pc=PAINTS[p.p]?hx(PAINTS[p.p].c):'#888',nc=NEONS[p.ne]?hx(NEONS[p.ne]):'#888',pn=D&&D.paints[p.p]?D.paints[p.p]:'';return `<tr${k===MP.slot?' class="me"':''}><td><i style="background:${MPCOL[k]}"></i></td><td>${esc(p.n)}${k===MP.slot?' (toi)':''}</td><td>${esc(D?D.name:'?')}<span class="mpc"><b style="background:${pc};box-shadow:0 0 0 2px ${nc},0 0 10px ${nc}"></b>${esc(pn)}</span></td></tr>`;}).join('');
+    const D=CAR_DEFS[p.c],pc=PAINTS[p.p]?hx(PAINTS[p.p].c):'#c9cfee',nc=NEONS[p.ne]?hx(NEONS[p.ne]):'#ffffff',pn=D&&D.paints[p.p]?D.paints[p.p]:'',pv=PAINTS[p.p]?PAINTS[p.p].c:0xffffff,dk=(((pv>>16)&255)*.3+((pv>>8)&255)*.59+(pv&255)*.11)<60; // dark paint: light outline
+    const same=[0,1,2,3].filter(j=>j!==k&&P[j]&&P[j].c===p.c&&P[j].p===p.p).map(j=>P[j].n||'Joueur');if(same.length&&k<[0,1,2,3].find(j=>j!==k&&P[j]&&P[j].c===p.c&&P[j].p===p.p))twins.push([p.n||'Joueur',...same]);
+    return `<tr${k===MP.slot?' class="me"':''}><td><i style="background:${MPCOL[k]}"></i></td><td>${esc(p.n)}${k===MP.slot?' (toi)':''}</td><td><span class="mpcar" style="color:${pc};-webkit-text-stroke:${dk?'.8px rgba(255,255,255,.8)':'.35px rgba(255,255,255,.45)'};text-shadow:0 0 10px ${nc}" title="${esc(pn)}">${esc(D?D.name:'?')}</span>${same.length?` <span class="mpw" title="Même voiture et même couleur que ${esc(same.join(', '))}"><svg class="wsvg" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffcc00" d="M12 2 1 21h22zm0 6 .1 0 1 7h-2.2zM12 17.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg></span>`:''}</td></tr>`;}).join('');
+  const w=$('mpwarn');w.hidden=!twins.length;w.innerHTML=twins.map(t=>'<svg class=\x22wsvg\x22 viewBox=\x220 0 24 24\x22 aria-hidden=\x22true\x22><path fill=\x22#ffcc00\x22 d=\x22M12 2 1 21h22zm0 6 .1 0 1 7h-2.2zM12 17.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z\x22/></svg> '+esc(t.join(' et '))+' ont la même voiture de la même couleur : vous risquez de vous confondre en course. Changez-en au garage si vous voulez.').join('<br>');
   const m=MP.meta,running=m&&m.st==='go'&&srvNow()<m.t+600000&&srvNow()>m.t+1500;
   $('mpgo').hidden=!MP.host;$('mpmsg').textContent=MP.host?'Invite tes amis, puis lance la course quand tout le monde est là.':'En attente du créateur de la partie…';}
 function mpLaunch(){if(!MP.host||!MP.room||MP.busy)return;const P=MP.players,hk=Object.keys(P).filter(k=>P[k]).sort();
@@ -1876,7 +1882,7 @@ function mpStartRace(m){const S0=26,SP=[[S0,2.6],[S0,-2.6],[S0-12,2.6],[S0-12,-2
     if(!PAINTS[p])p=CAR_DEFS[id].def[0];if(!NEONS[ne])ne=CAR_DEFS[id].def[1];
     const old=a.mesh;a.mesh=makeCar(id,p,ne,rivPlate(String(plate).slice(0,10)));if(old)scene.remove(old);a.carId=null;
     Object.assign(a,{key:k,net:!(MP.host&&k[0]==='a'),name,col,p,ne,nk:0,dh:0,ns:null,nT:0});});
-  player.name=mpName();reset();
+  player.name=mpName();plateTex.draw(mpPlate());reset();
   m.g.forEach((k,idx)=>{const sp=SP[idx];if(k===mine){const q=placeAt(player,sp[0],sp[1]);player.i=q.i;player.nitro=1;}else{const a=ai[keys.indexOf(k)];placeAt(a,sp[0],sp[1]);a.ns=a.s;a.nOff=a.off;a.nV=0;a.nD=0;}});
   camPos.set(player.x-Math.sin(player.h)*7,2.2,player.z-Math.cos(player.h)*7);cd=Math.max(.4,Math.min(6,(m.t-srvNow())/1000));}
 // network positions ~10 per second
@@ -1896,7 +1902,7 @@ function updNet(dt){const now=performance.now();ai.forEach(a=>{if(!a.net||a.ns==
 // lobby screen
 {const nm=$('mpname');try{nm.value=localStorage.getItem('snrr_name')||'';}catch(_){}
  nm.addEventListener('keydown',e=>e.stopPropagation());nm.addEventListener('keyup',e=>e.stopPropagation());
- nm.addEventListener('input',()=>{try{localStorage.setItem('snrr_name',nm.value.trim().slice(0,16));}catch(_){}});nm.addEventListener('change',mpSyncMe);
+ nm.addEventListener('input',()=>{try{localStorage.setItem('snrr_name',nm.value.trim().slice(0,16));}catch(_){}clearTimeout(nm._t);nm._t=setTimeout(mpSyncMe,600);});nm.addEventListener('change',mpSyncMe);
  $('tomp').onclick=()=>{audioStart();show('mp');};$('mpback').onclick=()=>show('home');
  $('mpcreate').onclick=()=>{audioStart();mpCreate();};$('mpgo').onclick=()=>{audioStart();mpLaunch();};$('mpinv').onclick=mpInvite;
  $('mpgar').onclick=()=>show('gar');$('mpquit').onclick=()=>{mpLeave();show('home');};
