@@ -1808,7 +1808,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const srvNow=()=>Date.now()+MP.offset;
 function fbLoad(){if(window.firebase&&firebase.database)return Promise.resolve();const V='10.12.2';
   return ['app','auth','database'].reduce((p,m)=>p.then(()=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=`https://www.gstatic.com/firebasejs/${V}/firebase-${m}-compat.js`;s.onload=ok;s.onerror=()=>ko(new Error('net'));document.head.appendChild(s);})),Promise.resolve());}
-async function mpInit(){if(MP.db)return;await fbLoad();if(!firebase.apps.length)firebase.initializeApp(FBCFG);const a=firebase.auth();if(!a.currentUser)await a.signInAnonymously();MP.uid=a.currentUser.uid;MP.db=firebase.database();
+async function mpInit(){if(MP.db)return;await fbLoad();if(!firebase.apps.length)firebase.initializeApp(FBCFG);const a=firebase.auth();try{await a.setPersistence(firebase.auth.Auth.Persistence.SESSION);}catch(_){} // one player per tab (kept on reload)
+  if(!a.currentUser)await a.signInAnonymously();MP.uid=a.currentUser.uid;MP.db=firebase.database();
   MP.db.ref('.info/serverTimeOffset').on('value',s=>{MP.offset=s.val()||0;});}
 function mpName(){const v=($('mpname').value||'').trim().slice(0,16);return v||'Joueur';}
 function mpMe(){return {u:MP.uid,n:mpName(),c:choice.car,p:choice.paint,ne:choice.neon,pl:choice.plate||PLATE_DEF};}
