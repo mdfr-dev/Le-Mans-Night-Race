@@ -244,6 +244,7 @@ body.inside #tacho,body.inside #bars{opacity:0;pointer-events:none}
 #mpcode{font-size:18px}#mpcode b{color:var(--am);letter-spacing:2px}.mpt td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 .mpt td:first-child{width:18px}.mpt i{display:inline-block;width:12px;height:12px;border-radius:50%}.mpt tr.me td{color:#fff;font-weight:700}.mpt tr.free td{color:#8d94b8}
 #mperr{color:#ffb4b4}
+.mpc{display:flex;align-items:center;gap:8px;margin-top:4px;font:600 15px "Barlow Condensed",Arial,sans-serif;color:#c9cfee}.mpc b{display:inline-block;width:22px;height:12px;border-radius:4px}
 </style>
 </head>
 <body>
@@ -1854,7 +1855,7 @@ function mpSolo(){MP.on=false;ai.forEach(a=>{a.net=false;a.key=null;a.carId=null
 function mpUI(){const inRoom=!!MP.room;$('mpnew').hidden=inRoom;$('mproom').hidden=!inRoom;if(!inRoom)return;
   const P=MP.players;$('mpcode').innerHTML='Partie <b>'+esc(MP.code)+'</b>'+(MP.host?' · tu es le créateur':'');
   $('mplist').innerHTML=[0,1,2,3].map(k=>{const p=P[k];if(!p)return `<tr class="free"><td><i style="background:#555"></i></td><td>Place libre</td><td>rival de l'ordinateur</td></tr>`;
-    const D=CAR_DEFS[p.c];return `<tr${k===MP.slot?' class="me"':''}><td><i style="background:${MPCOL[k]}"></i></td><td>${esc(p.n)}${k===MP.slot?' (toi)':''}</td><td>${esc(D?D.name:'?')}</td></tr>`;}).join('');
+    const D=CAR_DEFS[p.c],hx=c=>'#'+c.toString(16).padStart(6,'0'),pc=PAINTS[p.p]?hx(PAINTS[p.p].c):'#888',nc=NEONS[p.ne]?hx(NEONS[p.ne]):'#888',pn=D&&D.paints[p.p]?D.paints[p.p]:'';return `<tr${k===MP.slot?' class="me"':''}><td><i style="background:${MPCOL[k]}"></i></td><td>${esc(p.n)}${k===MP.slot?' (toi)':''}</td><td>${esc(D?D.name:'?')}<span class="mpc"><b style="background:${pc};box-shadow:0 0 0 2px ${nc},0 0 10px ${nc}"></b>${esc(pn)}</span></td></tr>`;}).join('');
   const m=MP.meta,running=m&&m.st==='go'&&srvNow()<m.t+600000&&srvNow()>m.t+1500;
   $('mpgo').hidden=!MP.host;$('mpmsg').textContent=MP.host?'Invite tes amis, puis lance la course quand tout le monde est là.':'En attente du créateur de la partie…';}
 function mpLaunch(){if(!MP.host||!MP.room||MP.busy)return;const P=MP.players,hk=Object.keys(P).filter(k=>P[k]).sort();
