@@ -1582,7 +1582,7 @@ function fmt(t){const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.t
 function showBest(){const b=best();$('best').textContent=b?'Meilleur temps : '+fmt(b):'Pas encore de meilleur temps';}showBest();
 function grid0(){const S0=26;const p=sample(S0);player.x=p.x+p.tz*2.6;player.z=p.z-p.tx*2.6;player.h=Math.atan2(p.tx,p.tz);player.v=0;player.i=p.i;player.s=S0;player.nitro=1;player.fin=null;
   const g=[[S0,-2.6],[S0-12,2.6],[S0-12,-2.6]];ai.forEach((a,j)=>{a.s=g[j][0];a.off=a.tOff=g[j][1];a.v=0;a.fin=null;const q=sample(a.s);a.x=q.x+q.tz*a.off;a.z=q.z-q.tx*a.off;a.h=Math.atan2(q.tx,q.tz);});}
-function reset(){if(kwait){kwait=null;kUI();}pcap=null;try{window.focus();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();}catch(_){}lastBeep='';if(view!==SET.view)toggleView();grid0();tRace=0;lastZone=-1;cd=3.2;state='count';$('res').hidden=true;$('endseq').hidden=true;$('home').hidden=true;$('gar').hidden=true;$('hud').hidden=false;document.body.classList.add('ingame');camPos.set(player.x-Math.sin(player.h)*7,2.2,player.z-Math.cos(player.h)*7);musScreen();}
+function reset(){if(kwait){kwait=null;kUI();}pcap=null;try{window.focus();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();}catch(_){}lastBeep='';if(view!==SET.view)toggleView();grid0();tRace=0;lastZone=-1;cd=3.2;state='count';$('res').hidden=true;$('endseq').hidden=true;$('home').hidden=true;$('gar').hidden=true;$('mp').hidden=true;$('hud').hidden=false;document.body.classList.add('ingame');camPos.set(player.x-Math.sin(player.h)*7,2.2,player.z-Math.cos(player.h)*7);musScreen();}
 let screen='home';
 function show(sc){if(kwait){kwait=null;kUI();}if(pcap){pcap=null;try{pUI();}catch(_){}}screen=sc;state='menu';$('endseq').hidden=true;for(const k of ['home','gar','res','set','mp'])$(k).hidden=k!==sc;if(sc==='mp'){MP.on=false;mpSyncMe();mpUI();}$('hud').hidden=true;document.body.classList.remove('ingame');$('cd').hidden=true;if(sc!=='res')grid0();musScreen();}
 $('go').onclick=()=>{audioStart();reset();};$('gargo').onclick=()=>{audioStart();reset();};$('again').onclick=()=>{audioStart();reset();};
@@ -1712,18 +1712,22 @@ window.__mmiNos=()=>mmiNos;window.__probe=(x,y)=>{const rc=new THREE.Raycaster()
 window.__snr={player,ai,T,tb,gc,terrFix,dbg:{inBld,G,clearance,DBG_SIGNS,RB,SCN_M},get state(){return state;}};
 let last=performance.now();
 function frame(now){const raw=(now-last)/1000,dt0=Math.min(.05,raw);last=now;dbgTick(raw);scnCull();const NS=window.__steps||1;
-  for(let ks=0;ks<NS;ks++){const dt=dt0;if(window.__bot)window.__bot(dt);
+  for(let ks=0;ks<NS;ks++)simStep(dt0,ks);
+  gpPoll(dt0);if(state==='menu')audioMenu(dt0);if(MP.on&&state!=='menu')mpTick(dt0);
+  posCars();placeCam(dt0);envFollow();if(state!=='menu')hud();
+  $('speedfx').style.opacity=player.nosOn&&view==='ext'?'.9':view==='ext'?Math.max(0,(Math.abs(player.v)-45)/40).toFixed(2):'0';
+  if(state==='menu'&&screen==='gar'){if(garAuto)gTT.rotation.y+=dt0*.4;renderer.render(gScene,gCam);}
+  else if(!(state==='menu'&&(screen==='home'||screen==='set')))renderer.render(scene,camera);requestAnimationFrame(frame);}
+function simStep(dt,ks){if(window.__bot)window.__bot(dt);
+  if(MP.on&&state==='count'&&MP.meta&&MP.meta.t)cd=(MP.meta.t-srvNow())/1000+dt;
   if(state==='count'){cd-=dt;const cdt=cd>2.2?'3':cd>1.2?'2':cd>.2?'1':'GO !';if(cdt!==lastBeep&&ks===0){lastBeep=cdt;beep(cdt==='GO !'?880:440,cdt==='GO !'?.45:.18);}$('cd').textContent=cdt;$('cd').hidden=cd<-.6;if(cd<=0)state='race';updAI(dt);audioTick(.15+(inp().gas?.4:0),0,false);}
   else if(state==='race'){tRace+=dt;const I=inp();updPlayer(dt,I);updAI(dt);if(cd>-1){cd-=dt;$('cd').hidden=cd<-.6;}
     audioTick(Math.min(1,rpmOf(player.v)*.92+Math.abs(player.v)/VN*.1),I.gas?1:0,player.nosOn);
     if(player.s>=T.len-6&&player.fin===null){player.fin=tRace;finish();}}
   else if(state==='done'){updAI(dt);player.v*=.97;player.x+=Math.sin(player.h)*player.v*dt;player.z+=Math.cos(player.h)*player.v*dt;audioTick(.2,0,false);}
   }
-  if(MP.on&&state!=='menu')mpTick(dt0);gpPoll(dt0);if(state==='menu')audioMenu(dt0);
-  posCars();placeCam(dt0);envFollow();if(state!=='menu')hud();
-  $('speedfx').style.opacity=player.nosOn&&view==='ext'?'.9':view==='ext'?Math.max(0,(Math.abs(player.v)-45)/40).toFixed(2):'0';
-  if(state==='menu'&&screen==='gar'){if(garAuto)gTT.rotation.y+=dt0*.4;renderer.render(gScene,gCam);}
-  else if(!(state==='menu'&&(screen==='home'||screen==='set')))renderer.render(scene,camera);requestAnimationFrame(frame);}
+// online race in a hidden tab (no animation frames): keep the cars moving and the positions flowing
+{let hT=performance.now();setInterval(()=>{const now=performance.now();if(!document.hidden||!MP.on||state==='menu'){hT=now;return;}let el=Math.min(2,(now-hT)/1000);hT=now;const sd=el;while(el>1e-3){const d=Math.min(.05,el);simStep(d,1);el-=d;}posCars();mpTick(Math.max(.1,sd));},250);}
 requestAnimationFrame(frame);
 // end-of-race picture sequence (winner / loser), validated step by step, then the times
 let endQ=[],endT=0,endDown=false;
